@@ -1,62 +1,44 @@
-# BommbaMia! | C++ Custom Engine & Multi-Mode Utility AI
+# BommbaMia!
+
+![C++17](https://img.shields.io/badge/C%2B%2B-17-00599C?logo=cplusplus&logoColor=white)
+
+A Bomberman-style game made by a team of five, on an engine we wrote ourselves. I was the AI lead and the Scrum Master. I wrote the bots' Utility AI and the A* pathfinding, and part of the ECS. The rest of the team made the graphics engine.
+
+You can play it on [itch.io](https://almondstudio.itch.io/bommba-mia).
 
 <p align="center">
-  <img src="https://img.shields.io/badge/C%2B%2B-17-blue.svg?style=for-the-badge&logo=c%2B%2B" alt="C++17">
-  <img src="https://img.shields.io/badge/Architecture-ECS%20from%20scratch-orange.svg?style=for-the-badge" alt="ECS Architecture">
-  <img src="https://img.shields.io/badge/Role-Lead%20AI%20Programmer-red.svg?style=for-the-badge" alt="Lead AI Programmer">
+  <img src="Docs/media/bommbamia-paint.gif" width="720" alt="Paint mode: bombs leave trails of red, blue, green and yellow paint across the board.">
 </p>
 
-## 🕹️ Overview
-BommbaMia! is a grid-based action game built completely **from scratch using a custom-made C++17 graphics engine**. As the **Lead AI Programmer**, I analyzed, designed, and implemented a highly flexible decision-making architecture and pathfinding system. The system manages multiple distinct agent behaviors across different game modes without relying on third-party middleware.
+## What you're seeing
 
----
+In all three clips the red character is a human player and the other three are bots.
 
-## 📸 Media & Screenshots
+| Classic mode | Another round | Paint mode |
+|---|---|---|
+| <img src="Docs/media/bommbamia-classic.gif" width="100%" alt="Four characters in a maze of barrels place bombs and run from the explosions."> | <img src="Docs/media/bommbamia-paralyze.gif" width="100%" alt="Bombs go off around the board while the characters chase each other."> | <img src="Docs/media/bommbamia-paint.gif" width="100%" alt="Bombs paint the floor in each character's colour."> |
+| Bots break barrels, pick up power-ups, attack and run from bombs. | A different arena, same rules: every bot is deciding on its own. | Bombs paint the floor, and the bots go after territory. |
 
-<p align="center">
-   <img width="45%" alt="Gameplay Mode 1" src="https://github.com/user-attachments/assets/b09f1e6b-dd11-4f6c-a6cd-5e83f4a4fcae" />
-   <img width="45%" alt="Gameplay Mode 2" src="https://github.com/user-attachments/assets/cab50014-193f-4576-a21c-20d0a90c70ad" />
+## How the bots think
 
+Every bot has a [Utility AI](src/utils/utility.cpp) with five actions: flee, clear a path, attack, pick up a power-up and wait. Each action turns the state of the game into a score: how dangerous the bot's tile is, how much free space it has, how far the enemies and bombs are, whether it can reach a power-up. The highest score wins.
 
-</p>
+Bots are stubborn on purpose. If a new action beats the current one by less than the bot's `tozudez` (stubbornness), it keeps doing what it was doing, so it doesn't flip between two options every frame. Stubbornness and the exponents in the "clear a path" formula are loaded from a JSON file for each bot, which gives each bot its own personality without touching the code.
 
----
+Once a bot has picked an action, [`IASystem::valorarCasillas`](src/Sys/IAsystem.cpp) scores every walkable tile for that goal, weighted by distance. Clearing a path looks at how many blocks a bomb would break in a cross, fleeing looks at how safe a tile is and whether it is in the direction of escape, and paint mode looks at how much floor a bomb would colour. The bot then walks to the best tile using [A*](src/utils/astar.cpp) on a graph of the grid.
 
-## 🧠 Technical Highlights & Multi-Behavior AI
+When a bot dies, it switches to a ghost tree: it picks the nearest living enemy, moves on top of it and flashes to stun it. Paint mode builds its own tree of actions.
 
-Instead of using rigid Finite State Machines, I architected a dynamic **Utility AI** system that evaluates grid tiles and movement ranges in real-time. This single architecture was scaled to handle **three completely different AI behavioral profiles** depending on the game state and mode:
+The AI doesn't get to hog the frame. Each bot's update is a task in a [scheduler](src/utils/Scheduler/Scheduler.cpp) with its own phase, so the bots take turns and only one thinks on any given frame. The update is also [split into steps](src/Sys/IAsystem.cpp) (gather data, decide, act) and stops when it runs out of time, carrying on from the same step next time.
 
-### 1. Classic Deathmatch Behavior (Bomberman Style)
-NPCs score multiple parameters to pick the highest-utility tactical action:
-*   **Hiding / Fleeing:** Evaluating safe zones and pathing away when bombs are active.
-*   **Attacking:** Scoring offensive positions based on enemy proximity and bomb explosion radiuses.
-*   **Item Collection:** Pathing towards power-ups dynamically based on utility weights.
+## Where to start reading
 
-### 2. Post-Death "Spotlight" Ghost Behavior
-Death isn't the end of the loop. Dead players and NPCs respawn as ghosts tracking remaining targets:
-*   **Stun Mechanics:** The AI switches priorities to stalk living players, positioning itself directly over them to trigger a blinding flash utility that temporarily stuns the target.
+1. [`utility.cpp`](src/utils/utility.cpp): the score of each action and how the winner is picked.
+2. [`IAsystem.cpp`](src/Sys/IAsystem.cpp): the data each bot gathers, the tile scoring and the time-sliced update.
+3. [`astar.cpp`](src/utils/astar.cpp) and [`graph.cpp`](src/utils/graph.cpp): the pathfinding.
 
-### 3. Territory Control Behavior (Paint Mode)
-A dedicated game mode where the win condition shifts from killing to territory dominance via explosions:
-*   **Area Evaluation:** The AI completely overrides its combat utility vectors to focus on grid coverage, calculating paths that maximize unpainted terrain coverage with its blast radius before the timer runs out.
+## Status
 
-### 🗺️ Custom A* Pathfinding
-*   Designed and implemented a custom **A* Pathfinding algorithm from scratch** tailored for our grid layout.
-*   Integrated directly with the utility system to dynamically calculate node weights based on environmental hazards (e.g., ticking bombs, fire zones, or paint targets).
+We made it in 2024-2025. The repo has the source code but not the build files or the assets, so it doesn't compile as it is. Code comments are in Spanish.
 
----
-
-## ⚡ The Engineering Challenge: Memory & Cache Optimization
-**The Problem:** Running complex grid evaluations and pathfinding queries for multiple dynamic NPCs simultaneously across different game modes inside a custom-built engine created a heavy CPU bottleneck.
-
-**The Solution:** Leveraging my experience with **low-level hardware and SM83/Z80 Assembly** (from legacy hardware projects), I utilized a deep understanding of internal memory layouts, cache misses, and CPU cycles. 
-*   Optimized data structures within the A* open/closed sets to dramatically reduce dynamic memory allocations during runtime.
-*   Structured AI decision components to maximize data locality within our **custom Entity Component System (ECS)**.
-*   **Result:** Achieved a highly optimized, lag-free, and fun gameplay experience with distinct, smart NPC archetypes operating smoothly inside our engine loop.
-
----
-
-## 🛠️ Tech Stack
-*   **Language:** C++17
-*   **Architecture:** Custom Entity Component System (ECS)
-*   **Systems:** Multi-profile Utility AI, Custom A* Pathfinding
+Javier Escutia · [Portfolio](https://eskiury.github.io) · [LinkedIn](https://www.linkedin.com/in/javierescutia/)
