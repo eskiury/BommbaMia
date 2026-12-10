@@ -138,13 +138,17 @@ std::vector<Conexion*> AStar::pathfindAStar(const Grafo& grafo, Nodo* start, Nod
             double costeNodoFinal = nodoActual.costSoFar + conexion->getCoste();
 
             NodoRecord* recordNodoFinal = nullptr;
+            NodoRecord registroLocal{};     // Copia propia para los nodos que no estan en la lista abierta
             double heuristicoNodoFinal = 0;
 
             if (closed.contain(nodoFinal)) {
                 recordNodoFinal = closed.find(nodoFinal);
                 if (recordNodoFinal->costSoFar <= costeNodoFinal) continue;
 
-                closed.remove(*recordNodoFinal);
+                // Copiamos el registro antes de borrarlo: al borrar, el puntero deja de ser valido
+                registroLocal = *recordNodoFinal;
+                closed.remove(registroLocal);
+                recordNodoFinal = &registroLocal;
                 heuristicoNodoFinal = recordNodoFinal->estimatedCost - recordNodoFinal->costSoFar;
 
             } else if (open.contain(nodoFinal)) {
@@ -154,8 +158,8 @@ std::vector<Conexion*> AStar::pathfindAStar(const Grafo& grafo, Nodo* start, Nod
                 heuristicoNodoFinal = recordNodoFinal->estimatedCost - recordNodoFinal->costSoFar;
 
             } else {
-                recordNodoFinal = new NodoRecord();
-                recordNodoFinal->nodo = nodoFinal;
+                registroLocal.nodo = nodoFinal;    // Sin new: la lista abierta guarda una copia
+                recordNodoFinal = &registroLocal;
                 heuristicoNodoFinal = heuristico.estimate(nodoFinal, goal);
             }
 
